@@ -27,18 +27,20 @@ ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     TZ=Europe/Ljubljana
 
-COPY --from=builder --chown=node:node /app/.next/standalone ./
-COPY --from=builder --chown=node:node /app/.next/static ./.next/static
-COPY --from=builder --chown=node:node /app/public ./public
-COPY --from=builder --chown=node:node /app/drizzle ./drizzle
-
+# Chromium headless shell + its system libraries come first: these layers only
+# change when playwright-core does, so a code change reuses them from cache
+# instead of re-running apt and re-downloading the browser.
 # The standalone trace keeps only part of playwright-core (no browsers.json, no CLI),
-# so ship the full package, then install Chromium headless shell + system libraries.
-RUN rm -rf ./node_modules/playwright-core
+# so ship the full package; the app copy below merges identical files over it.
 COPY --from=deps --chown=node:node /app/node_modules/playwright-core ./node_modules/playwright-core
 RUN node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data && chown node:node /data
+
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/drizzle ./drizzle
 
 USER node
 VOLUME ["/data"]
