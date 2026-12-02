@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extract, looksBlocked } from "./extract";
+import { extract, isBotCheck, looksBlocked } from "./extract";
 import { isPrivateIp } from "./url-guard";
 
 const url = "https://shop.example.si/p/1";
@@ -58,6 +58,12 @@ describe("guards", () => {
     expect(looksBlocked(503, "")).toBe(true);
     expect(looksBlocked(200, "<title>Robot Check</title>")).toBe(true);
     expect(looksBlocked(200, "<h1>Shoes</h1>")).toBe(false);
+  });
+  it("recognises bot-check pages", () => {
+    const cf = `<title>Just a moment...</title><script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1?ray=1"></script>`;
+    expect(isBotCheck(cf)).toBe(true);
+    expect(isBotCheck(`<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>`)).toBe(true);
+    expect(isBotCheck("<h1>Sony WH-1000XM6</h1><span class=price>€ 327,00</span>")).toBe(false);
   });
   it("flags private IPs", () => {
     for (const ip of ["127.0.0.1", "10.1.2.3", "192.168.1.10", "172.20.0.1", "169.254.1.1", "::1", "fd00::1", "::ffff:192.168.0.1"]) {

@@ -1,4 +1,4 @@
-import { extract, looksBlocked, type Candidate } from "./extract";
+import { extract, isBotCheck, looksBlocked, type Candidate } from "./extract";
 import { fetchStatic } from "./fetch-static";
 import { fetchWithBrowser } from "./browser";
 import { UnsafeUrlError } from "./url-guard";
@@ -75,7 +75,16 @@ export async function scrape(url: string, opts: Opts = {}): Promise<ScrapeResult
 
   try {
     const res = await fetchWithBrowser(url);
+    // A bot check only a person can pass is not something a retry fixes:
+    // fatal → wait for the next regular slot instead of hourly retries.
+    const botCheck = () => ({
+      ok: false as const,
+      fatal: true,
+      error: `${new URL(url).hostname.replace(/^www\./, "")} only lets people through its bot check, so the tracker can't read it. Track the product on a shop's own page instead.`,
+      ...partial,
+    });
     if (looksBlocked(res.status, res.html) && res.status >= 400) {
+      if (isBotCheck(res.html)) return botCheck();
       return { ok: false, error: `The shop blocked the headless browser too (HTTP ${res.status}).`, ...partial };
     }
     const ex = extract(res.html, res.finalUrl, opts.selector);
@@ -94,6 +103,7 @@ export async function scrape(url: string, opts: Opts = {}): Promise<ScrapeResult
     if (ex.unavailable) {
       return { ok: false, unavailable: true, error: UNAVAILABLE, title: ex.title ?? partial.title, imageUrl: ex.imageUrl ?? partial.imageUrl, candidates: [] };
     }
+    if (isBotCheck(res.html)) return botCheck();
     return {
       ok: false,
       error: "No price found, even in a real browser. Pick the price from the suggestions or enter a CSS selector.",

@@ -265,6 +265,11 @@ export function extract(html: string, pageUrl: string, userSelector?: string | n
   };
 }
 
+/** A bot-check page (Cloudflare challenge, captcha) that only a person can pass. */
+export function isBotCheck(html: string): boolean {
+  return /cf-chl-|challenge-platform|challenges\.cloudflare\.com|px-captcha|validateCaptcha/i.test(html.slice(0, 20000));
+}
+
 export function looksBlocked(status: number, html: string): boolean {
   if ([401, 403, 429, 503].includes(status)) return true;
   return /captcha|robot check|are you a robot|access denied|cf-chl-|challenge-platform|px-captcha|enable javascript and cookies/i.test(
