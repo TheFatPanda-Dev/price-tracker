@@ -1,8 +1,8 @@
 "use client";
 
 import { Copy, ExternalLink } from "lucide-react";
-import { useActionState, useState } from "react";
-import type { ActionState } from "@/app/(app)/actions";
+import { useActionState, useId, useState, useTransition } from "react";
+import { setAlertChannelAction, type ActionState } from "@/app/(app)/actions";
 import { FormMessage, Submit } from "@/components/form-bits";
 
 type Act = (state: ActionState, form: FormData) => Promise<ActionState>;
@@ -48,6 +48,75 @@ export function ButtonAction({ action, label, pendingText, variant = "ghost" }: 
       </div>
       {state?.link && <LinkBox link={state.link} />}
     </form>
+  );
+}
+
+/** On/off switch for an alert channel; saves the moment it is flipped. */
+export function ChannelSwitch({
+  channel,
+  label,
+  hint,
+  defaultOn,
+  disabled = false,
+}: {
+  channel: "email" | "telegram";
+  label: string;
+  hint?: React.ReactNode;
+  defaultOn: boolean;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const [on, setOn] = useState(defaultOn && !disabled);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const flip = () => {
+    const next = !on;
+    setOn(next);
+    setError(null);
+    start(async () => {
+      const res = await setAlertChannelAction(channel, next);
+      if (res?.error) {
+        setOn(!next);
+        setError(res.error);
+      }
+    });
+  };
+
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-rule py-3 first:pt-0">
+      <div className="min-w-0">
+        <p id={`${id}-label`} className="font-medium">
+          {label}
+        </p>
+        {error ? (
+          <p role="status" className="text-[13px] font-medium text-rise">
+            {error}
+          </p>
+        ) : (
+          hint && <p className="text-[13px] text-muted">{hint}</p>
+        )}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby={`${id}-label`}
+        disabled={disabled || pending}
+        onClick={flip}
+        className="group inline-flex shrink-0 items-center gap-2.5 rounded-full disabled:cursor-not-allowed disabled:opacity-45 aria-busy:cursor-wait"
+        aria-busy={pending}
+      >
+        <span
+          className={`relative h-7 w-[50px] rounded-full border transition-colors duration-200 ${on ? "border-ink bg-ink" : "border-muted/70 bg-track"}`}
+        >
+          <span
+            className={`absolute top-[2px] left-[2px] size-[22px] rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition-transform duration-200 ease-out ${on ? "translate-x-[22px] bg-yellow" : "translate-x-0 bg-card"}`}
+          />
+        </span>
+        <span className="w-8 text-left font-display text-[14px] font-bold tracking-[0.08em] uppercase">{on ? "On" : "Off"}</span>
+      </button>
+    </div>
   );
 }
 

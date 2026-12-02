@@ -123,14 +123,13 @@ async function doCheck(productId: number): Promise<CheckOutcome> {
   db.insert(schema.priceHistory)
     .values({ productId: p.id, priceCents: cents, previousPriceCents: p.currentPriceCents, changePercent: pct, recordedAt: now })
     .run();
-  const product = { ...p, ...base };
+  // One announcement per change: a drop that reaches the target is sent as the target hit.
   await alert({
-    kind: cents < p.currentPriceCents ? "drop" : "rise",
-    product,
+    kind: targetHit ? "target" : cents < p.currentPriceCents ? "drop" : "rise",
+    product: { ...p, ...base },
     priceCents: cents,
     previousPriceCents: p.currentPriceCents,
     changePercent: pct,
   });
-  if (targetHit) await alert({ kind: "target", product, priceCents: cents });
   return { status: "changed", priceCents: cents };
 }

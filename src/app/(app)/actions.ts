@@ -222,8 +222,6 @@ export async function updateNotificationsAction(_: ActionState, form: FormData):
   getSettings(user.id);
   db.update(schema.userSettings)
     .set({
-      notifyEmail: form.get("notifyEmail") === "on",
-      notifyTelegram: form.get("notifyTelegram") === "on",
       emailAddress: parsed.data.emailAddress || null,
       notifyOn: parsed.data.notifyOn,
       minChangePercent: parsed.data.minChangePercent,
@@ -232,6 +230,21 @@ export async function updateNotificationsAction(_: ActionState, form: FormData):
     .run();
   refresh();
   return { ok: "Alert settings saved." };
+}
+
+/** Instant on/off switch for one alert channel (no Save button). */
+export async function setAlertChannelAction(channel: "email" | "telegram", on: boolean): Promise<ActionState> {
+  const user = await requireUser();
+  if (channel !== "email" && channel !== "telegram") return { error: "Unknown channel." };
+  const s = getSettings(user.id);
+  if (on && channel === "email" && !emailConfigured()) return { error: "SMTP is not configured on the server." };
+  if (on && channel === "telegram" && !s.telegramChatId) return { error: "Connect Telegram first." };
+  db.update(schema.userSettings)
+    .set(channel === "email" ? { notifyEmail: on } : { notifyTelegram: on })
+    .where(eq(schema.userSettings.userId, user.id))
+    .run();
+  refresh();
+  return { ok: `${channel === "email" ? "Email" : "Telegram"} alerts ${on ? "on" : "off"}.` };
 }
 
 export async function updatePricesAction(_: ActionState, form: FormData): Promise<ActionState> {

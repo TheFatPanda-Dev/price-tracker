@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { ChevronDown } from "lucide-react";
 import { db, schema } from "@/db";
-import { ActionForm, ButtonAction } from "@/components/app/settings-forms";
+import { ActionForm, ButtonAction, ChannelSwitch } from "@/components/app/settings-forms";
 import { fieldCls } from "@/components/field-class";
 import { Submit } from "@/components/form-bits";
 import { requireUser } from "@/lib/auth/session";
@@ -114,9 +114,14 @@ export default async function SettingsPage() {
         </ActionForm>
       </Section>
 
-      <Section title="Prices" note="Shops show prices including VAT. Optionally show the amount without VAT under every price.">
+      <Section title="Prices" note="Shops show prices including VAT. Optionally show the amount without VAT under every price and in Telegram alerts.">
         <ActionForm action={updatePricesAction} submit="Save prices">
-          <Toggle name="showNetPrices" label="Show prices without VAT" defaultChecked={s.showNetPrices} />
+          <Toggle
+            name="showNetPrices"
+            label="Show prices without VAT"
+            hint="On the board, on product pages and as an extra line in Telegram alerts."
+            defaultChecked={s.showNetPrices}
+          />
           <label className="block">
             <span className="block text-[14px] font-medium">VAT rate (%)</span>
             <input name="vatPercent" inputMode="decimal" defaultValue={String(s.vatPercent).replace(".", ",")} className={`${fieldCls} max-w-32`} />
@@ -129,27 +134,29 @@ export default async function SettingsPage() {
 
       <Section
         title="Alerts"
-        note="The Activity feed always gets every announcement. Email and Telegram follow these rules; target hits always go out."
+        note="The Activity feed always gets every announcement. The switches take effect at once; the rules below apply to both, and target hits always go out."
       >
-        <ActionForm action={updateNotificationsAction} submit="Save alerts">
-          <Toggle
-            name="notifyEmail"
-            label="Email"
-            defaultChecked={s.notifyEmail}
+        <div className="mb-6">
+          <ChannelSwitch
+            channel="email"
+            label="Email alerts"
+            defaultOn={s.notifyEmail}
             disabled={!emailOk}
-            hint={emailOk ? undefined : "Not configured on the server (SMTP_HOST is empty)."}
+            hint={emailOk ? `Sent to ${s.emailAddress || user.email}` : "Not configured on the server (SMTP_HOST is empty)."}
           />
+          <ChannelSwitch
+            channel="telegram"
+            label="Telegram alerts"
+            defaultOn={s.notifyTelegram}
+            disabled={!s.telegramChatId}
+            hint={s.telegramChatId ? (s.showNetPrices ? "Includes the price without VAT" : undefined) : "Connect Telegram below first."}
+          />
+        </div>
+        <ActionForm action={updateNotificationsAction} submit="Save alert rules">
           <label className="block">
             <span className="block text-[14px] font-medium">Send emails to</span>
             <input name="emailAddress" type="email" defaultValue={s.emailAddress ?? user.email} className={fieldCls} />
           </label>
-          <Toggle
-            name="notifyTelegram"
-            label="Telegram"
-            defaultChecked={s.notifyTelegram}
-            disabled={!s.telegramChatId}
-            hint={s.telegramChatId ? undefined : "Connect Telegram below first."}
-          />
           <fieldset>
             <legend className="text-[14px] font-medium">Tell me about</legend>
             <div className="mt-1 flex gap-5">

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Product } from "@/db/schema";
 import { env } from "@/lib/env";
-import { formatMoney, formatPercent } from "@/lib/price";
+import { formatMoney, formatPercent, netCents } from "@/lib/price";
 import { emailConfigured, sendEmail } from "./email";
 import { sendTelegram, telegramConfigured } from "./telegram";
 
@@ -22,7 +22,7 @@ export function getSettings(userId: number) {
 
 type AlertInput = {
   kind: AlertKind;
-  product: Pick<Product, "id" | "userId" | "title" | "url" | "shop" | "currency" | "targetPriceCents">;
+  product: Pick<Product, "id" | "userId" | "title" | "url" | "shop" | "currency" | "targetPriceCents" | "vatPercent">;
   priceCents?: number | null;
   previousPriceCents?: number | null;
   changePercent?: number | null;
@@ -40,11 +40,25 @@ function compose(a: AlertInput) {
       return { title: `▼ ${name}`, line: `${was} → ${now}${pct}` };
     case "rise":
       return { title: `▲ ${name}`, line: `${was} → ${now}${pct}` };
-    case "target":
-      return { title: `◆ Target hit: ${name}`, line: `${now} (target ${formatMoney(a.product.targetPriceCents, cur)})` };
+    case "target": {
+      // A drop that reaches the target is announced once, with the move included.
+      const target = `target ${formatMoney(a.product.targetPriceCents, cur)}`;
+      const line = a.previousPriceCents != null ? `${was} → ${now}${pct} · ${target}` : `${now} (${target})`;
+      return { title: `◆ Target hit: ${name}`, line };
+    }
     case "error":
       return { title: `Check failing: ${name}`, line: a.error || "The price could not be read 3 times in a row." };
   }
+}
+
+/** "Excl. VAT 22 %: €327,05 → €286,07" — same move, prices without VAT. */
+function netLine(a: AlertInput, vatPercent: number): string | null {
+  if (a.kind === "error" || a.priceCents == null) return null;
+  const cur = a.product.currency;
+  const now = formatMoney(netCents(a.priceCents, vatPercent), cur);
+  const was = a.previousPriceCents != null ? `${formatMoney(netCents(a.previousPriceCents, vatPercent), cur)} → ` : "";
+  const rate = formatPercent(vatPercent).replace(/^[+−]/, "");
+  return `Excl. VAT ${rate}: ${was}${now}`;
 }
 
 /** In-app feed always; email/Telegram according to the user's settings. */
@@ -70,10 +84,11 @@ export async function alert(a: AlertInput) {
   const link = `${env.appUrl}/products/${a.product.id}`;
   const jobs: Promise<unknown>[] = [];
   if (s.notifyTelegram && s.telegramChatId && telegramConfigured()) {
+    const net = s.showNetPrices ? netLine(a, a.product.vatPercent ?? s.vatPercent) : null;
     jobs.push(
       sendTelegram(
         s.telegramChatId,
-        `<b>${esc(title)}</b>\n${esc(line)}\n${esc(a.product.shop)} · <a href="${esc(a.product.url)}">shop</a> · <a href="${esc(link)}">tracker</a>`,
+        `<b>${esc(title)}</b>\n${esc(line)}\n${net ? `${esc(net)}\n` : ""}${esc(a.product.shop)} · <a href="${esc(a.product.url)}">shop</a> · <a href="${esc(link)}">tracker</a>`,
       ),
     );
   }
