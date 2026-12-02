@@ -9,7 +9,7 @@ import { CheckNow, DeleteProduct, EditForm } from "@/components/app/product-acti
 import { StepChart } from "@/components/app/step-chart";
 import { Thumb } from "@/components/app/thumb";
 import { Change } from "@/components/change";
-import { FlapPrice, isRecentChange } from "@/components/flap-price";
+import { FlapPrice } from "@/components/flap-price";
 import { NetPrice } from "@/components/net-price";
 import { Submit } from "@/components/form-bits";
 import { requireUser } from "@/lib/auth/session";
@@ -54,7 +54,6 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
   const seen = settings.lastSeenAt?.getTime() ?? 0;
   const vat = p.vatPercent ?? settings.vatPercent;
   const flip = !!p.lastChangedAt && p.lastChangedAt.getTime() > seen;
-  const tiles = isRecentChange(p.lastChangedAt, serverNow());
   const candidates: Candidate[] = p.candidatesJson ? JSON.parse(p.candidatesJson) : [];
 
   return (
@@ -81,7 +80,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
             <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
               <div>
                 {p.currentPriceCents != null ? (
-                  <FlapPrice cents={p.currentPriceCents} currency={p.currency} tiles={tiles} flip={flip} size="lg" />
+                  <FlapPrice cents={p.currentPriceCents} currency={p.currency} flip={flip} size="lg" />
                 ) : (
                   <span className="font-display text-[44px] font-semibold text-muted">—</span>
                 )}
