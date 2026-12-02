@@ -10,7 +10,7 @@ import { MarkSeen } from "@/components/app/mark-seen";
 import { RangeBar } from "@/components/app/range-bar";
 import { Thumb } from "@/components/app/thumb";
 import { Change } from "@/components/change";
-import { FlapPrice } from "@/components/flap-price";
+import { FlapPrice, isRecentChange } from "@/components/flap-price";
 import { NetPrice } from "@/components/net-price";
 import { requireUser } from "@/lib/auth/session";
 import { boardTime, checkedLabel, groupOf, isToday, nextLabel, serverNow, type Group } from "@/lib/format";
@@ -30,7 +30,7 @@ const FILTERS = [
 
 const GROUPS: Group[] = ["Today", "This week", "Earlier"];
 
-type Row = Product & { flip: boolean; changedAt: Date; vat: number | null };
+type Row = Product & { tiles: boolean; flip: boolean; changedAt: Date; vat: number | null };
 
 export default async function WatchlistPage({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
@@ -41,6 +41,7 @@ export default async function WatchlistPage({ searchParams }: PageProps<"/">) {
 
   const settings = getSettings(user.id);
   const seen = settings.lastSeenAt?.getTime() ?? 0;
+  const now = serverNow();
   const all: Row[] = db
     .select()
     .from(schema.products)
@@ -49,11 +50,11 @@ export default async function WatchlistPage({ searchParams }: PageProps<"/">) {
     .map((p) => ({
       ...p,
       changedAt: p.lastChangedAt ?? p.createdAt,
+      tiles: isRecentChange(p.lastChangedAt, now),
       flip: !!p.lastChangedAt && p.lastChangedAt.getTime() > seen,
       vat: settings.showNetPrices ? (p.vatPercent ?? settings.vatPercent) : null,
     }));
 
-  const now = serverNow();
   const upcoming = all
     .map((p) => p.nextCheckAt?.getTime() ?? 0)
     .filter((t) => t > now)
@@ -213,7 +214,7 @@ function PriceCell({ p }: { p: Row }) {
       {p.currentPriceCents == null ? (
         <span className="text-muted">{p.status === "pending" ? "reading…" : "—"}</span>
       ) : (
-        <FlapPrice cents={p.currentPriceCents} currency={p.currency} flip={p.flip} />
+        <FlapPrice cents={p.currentPriceCents} currency={p.currency} tiles={p.tiles} flip={p.flip} />
       )}
       {p.previousPriceCents != null && p.lastChangedAt && (
         <span className="block text-[13px] text-muted line-through">
